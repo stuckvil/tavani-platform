@@ -1,8 +1,25 @@
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 from fastapi import FastAPI
 
 from app.core.database import Base, engine
-from app.models import User, Follow, FriendRequest
+
+# Import database models
+from app.models import (
+    User,
+    Follow,
+    FriendRequest,
+    Video,
+    EarlyAccess,
+    MarketplaceListing
+)
+
+# Import API routes
 from app.api.users import router as users_router
+from app.api.social import router as social_router
+from app.api.videos import router as videos_router
+from app.api.early_access import router as early_access_router
+from app.api.marketplace import router as marketplace_router
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -14,8 +31,22 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# Serve uploaded profile pictures and other uploaded files
+UPLOAD_DIR = Path("/app/uploads")
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+app.mount(
+    "/uploads",
+    StaticFiles(directory=UPLOAD_DIR),
+    name="uploads"
+)
+
 # Connect user registration routes
 app.include_router(users_router)
+app.include_router(social_router)
+app.include_router(videos_router)
+app.include_router(early_access_router)
+app.include_router(marketplace_router)
 
 # Root endpoint
 @app.get("/")

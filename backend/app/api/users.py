@@ -1,22 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from pathlib import Path
+from uuid import uuid4
 from sqlalchemy.orm import Session
 
-from app.core.database import SessionLocal
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, get_db
 from app.core.security import hash_password, verify_password, create_access_token
 from app.models import User
 from app.schemas.user import UserCreate, UserLogin, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["Users"])
-
-
-# Provide a database session
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 # Register a new TAVANI user
@@ -66,12 +58,15 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
             "email": new_user.email
         }
     }
+
 # Log in an existing TAVANI user
 @router.post("/login")
 def login_user(user: UserLogin, db: Session = Depends(get_db)):
 
     # Find the user by email
-    existing_user = db.query(User).filter(User.email == user.email).first()
+    existing_user = db.query(User).filter(
+        User.email == user.email
+    ).first()
 
     # Check email and password
     if not existing_user or not verify_password(
@@ -99,6 +94,8 @@ def login_user(user: UserLogin, db: Session = Depends(get_db)):
             "email": existing_user.email
         }
     }
+
+
 # Get the profile of the currently logged-in user
 @router.get("/me")
 def get_my_profile(
@@ -112,6 +109,7 @@ def get_my_profile(
         "profile_picture": current_user.profile_picture,
         "created_at": current_user.created_at
     }
+
 
 # Update the profile of the currently logged-in user
 @router.patch("/me")
@@ -161,4 +159,120 @@ def update_my_profile(
             "username": user_to_update.username,
             "email": user_to_update.email
         }
+    }
+
+
+# Upload a profile picture for the currently logged-in user
+@router.post("/me/profile-picture")
+def upload_profile_picture(
+    image: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    allowed_types = {
+        "image/jpeg": (".jpg", b"\xff\xd8\xff"),
+        "image/png": (".png", b"\x89PNG\r\n\x1a\n"),
+        "image/webp": (".webp", None)
+    }
+
+    if image.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=400,
+            detail="Upload a JPG, PNG, or WebP image"
+        )
+
+    image_data = image.file.read(5 * 1024 * 1024 + 1)
+
+    if len(image_data) > 5 * 1024 * 1024:
+        raise HTTPException(
+            status_code=400,
+            detail="Image must be 5 MB or smaller"
+        )
+
+    if not image_data:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded image is empty"
+        )
+
+    extension, signature = allowed_types[image.content_type]
+
+    if image.content_type == "image/webp":
+        valid_image = (
+            len(image_data) >= 12
+            and image_data[:4] == b"RIFF"
+            and image_data[8:12] == b"WEBP"
+        )
+    else:
+        valid_image = image_data.startswith(signature)
+
+    if not valid_image:
+        raise HTTPException(
+            status_code=400,
+            detail="The file does not match its image type"
+        )
+
+    upload_folder = Path("/app/uploads/profile_pictures")
+    upload_folder.mkdir(parents=True, exist_ok=True)
+
+    filename = f"{uuid4().hex}{extension}"
+    file_path = upload_folder / filename
+    file_path.write_bytes(image_data)
+
+    current_user.profile_picture = (
+        f"/uploads/profile_pictures/{filename}"
+    )
+
+    db.commit()
+    db.refresh(current_user)
+
+    return {
+        "message": "Profile picture uploaded successfully",
+        "profile_picture": current_user.profile_picture
+    }
+# Get a directory of TAVANI members
+@router.get("/directory")
+def get_member_directory(
+    db: Session = Depends(get_db)
+):
+    members = db.query(User).order_by(
+        User.created_at.desc()
+    ).limit(50).all()
+
+    return {
+        "members": [
+            {
+                "id": member.id,
+                "full_name": member.full_name,
+                "username": member.username,
+                "profile_picture": member.profile_picture,
+                "created_at": member.created_at
+            }
+            for member in members
+        ]
+    }
+
+# Get another user's public profile by username
+@router.get("/{username}")
+def get_public_profile(
+    username: str,
+    db: Session = Depends(get_db)
+):
+    user = db.query(User).filter(
+        User.username == username
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail="User profile not found"
+        )
+
+    # Only return information safe for public viewing
+    return {
+        "id": user.id,
+        "full_name": user.full_name,
+        "username": user.username,
+        "profile_picture": user.profile_picture,
+        "created_at": user.created_at
     }
