@@ -29,3 +29,15 @@ frontend/dist/
 backend/uploads/
 # Local code backups
 *.backup
+
+# Local Python environments
+test-venv/
+music-venv/
+
+# Separate media-generation project
+tavani-film/
+generate_cinematic.py
+generate_piano.py
+
+# Local development backups
+*.backup-*
