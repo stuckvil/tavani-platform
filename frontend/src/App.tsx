@@ -476,11 +476,12 @@ function App() {
 
       {dashboardSection === 'home' ? (
         <SocialDashboard
-          currentUser={currentUser}
-          onNavigate={setDashboardSection}
-          onLogout={handleLogout}
-        />
-      ) : (
+         currentUser={currentUser}
+         authToken={authToken}
+         onNavigate={setDashboardSection}
+         onLogout={handleLogout}
+       />
+       ) : (
         <main className="dashboard-content">
           <button
             className="dashboard-back-button"

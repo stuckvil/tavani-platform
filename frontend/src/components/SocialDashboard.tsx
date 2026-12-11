@@ -1,5 +1,6 @@
-import { useState, type CSSProperties } from 'react'
-import type { TavaniUser } from '../auth'
+import { useEffect, useState, type CSSProperties } from 'react'
+import type { TavaniUser, ContentItem } from '../auth'
+import { getContentFeed, createContent } from '../auth'
 import './SocialDashboard.css'
 
 type DashboardSection =
@@ -13,6 +14,7 @@ type DashboardSection =
 
 type Props = {
   currentUser: TavaniUser
+  authToken: string
   onNavigate: (section: DashboardSection) => void
   onLogout: () => void
 }
@@ -26,45 +28,23 @@ const stories = [
   { name: 'Community', color: '#2563eb' },
 ]
 
-const samplePosts = [
-  {
-    id: 1,
-    name: 'TAVANI Community',
-    username: 'tavani_community',
-    time: 'Featured post',
-    initials: 'TC',
-    color: '#2455d6',
-    caption:
-      'Welcome to TAVANI! A place to connect, share ideas, discover opportunities and build meaningful relationships.',
-    category: 'Community',
-    likes: 128,
-    comments: 24,
-  },
-  {
-    id: 2,
-    name: 'Explore Technology',
-    username: 'explore_tech',
-    time: 'Featured post',
-    initials: 'ET',
-    color: '#7c3aed',
-    caption:
-      'Technology creates opportunities. Keep learning, keep building and keep sharing your knowledge with the world.',
-    category: 'Technology',
-    likes: 86,
-    comments: 12,
-  },
-]
-
 function SocialDashboard({
   currentUser,
+  authToken,
   onNavigate,
   onLogout,
 }: Props) {
   const [postText, setPostText] = useState('')
-  const [likedPosts, setLikedPosts] = useState<number[]>([])
+  const [posts, setPosts] = useState<ContentItem[]>([])
+  const [visibility, setVisibility] = useState<
+    'public' | 'followers' | 'private'
+  >('public')
   const [activeNavigation, setActiveNavigation] =
     useState<DashboardSection>('home')
   const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [isPublishing, setIsPublishing] = useState(false)
 
   const navigation = [
     { id: 'home' as const, icon: '⌂', label: 'Home' },
@@ -76,25 +56,94 @@ function SocialDashboard({
     { id: 'profile' as const, icon: '♙', label: 'My Profile' },
   ]
 
+  // LOAD REAL POSTS FROM THE TAVANI BACKEND
+  async function loadFeed() {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const feed = await getContentFeed(authToken)
+      setPosts(feed)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load your feed.'
+      )
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+  let cancelled = false
+
+  async function fetchFeed() {
+    setError('')
+
+    try {
+      const feed = await getContentFeed(authToken)
+
+      if (!cancelled) {
+        setPosts(feed)
+      }
+    } catch (err) {
+      if (!cancelled) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load your feed.'
+        )
+      }
+    } finally {
+      if (!cancelled) {
+        setIsLoading(false)
+      }
+    }
+  }
+
+  void fetchFeed()
+
+  return () => {
+    cancelled = true
+  }
+}, [authToken])
+
   function navigate(section: DashboardSection) {
     setActiveNavigation(section)
     onNavigate(section)
   }
 
-  function handleCreatePost() {
-    if (!postText.trim()) return
+  // PUBLISH A REAL POST
+  async function handleCreatePost() {
+    if (!postText.trim() || isPublishing) return
 
-    setMessage(
-      'The post composer is ready. Publishing will be connected to the Content API next.'
-    )
-  }
+    setIsPublishing(true)
+    setMessage('')
+    setError('')
 
-  function toggleLike(postId: number) {
-    setLikedPosts((previous) =>
-      previous.includes(postId)
-        ? previous.filter((id) => id !== postId)
-        : [...previous, postId]
-    )
+    try {
+      await createContent(authToken, {
+        content_type: 'post',
+        caption: postText.trim(),
+        visibility,
+        status: 'published',
+      })
+
+      setPostText('')
+      setVisibility('public')
+      setMessage('Your post has been published successfully.')
+
+      await loadFeed()
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to publish your post.'
+      )
+    } finally {
+      setIsPublishing(false)
+    }
   }
 
   return (
@@ -109,9 +158,9 @@ function SocialDashboard({
 
         <button
           className="tavani-create-button"
-          onClick={() => {
+          onClick={() =>
             document.getElementById('tavani-post-input')?.focus()
-          }}
+          }
         >
           + Create Post
         </button>
@@ -154,10 +203,7 @@ function SocialDashboard({
             </div>
           </div>
 
-          <button
-            className="tavani-logout"
-            onClick={onLogout}
-          >
+          <button className="tavani-logout" onClick={onLogout}>
             Log out
           </button>
         </div>
@@ -192,11 +238,11 @@ function SocialDashboard({
               <button
                 className="tavani-story"
                 key={story.name}
-                onClick={() => {
+                onClick={() =>
                   setMessage(
-                    'Stories creation and viewing will be connected next.'
+                    'Stories will be connected to the backend in our next stage.'
                   )
-                }}
+                }
               >
                 <div
                   className="tavani-story-ring"
@@ -212,20 +258,22 @@ function SocialDashboard({
           </div>
         </section>
 
-        {/* REELS FEATURE */}
+        {/* REELS */}
         <section className="tavani-reels-banner">
           <div>
-            <span className="tavani-reels-label">TAVANI SHORT VIDEOS</span>
+            <span className="tavani-reels-label">
+              TAVANI SHORT VIDEOS
+            </span>
             <h2>Discover Reels</h2>
             <p>Watch and share short videos from your community.</p>
           </div>
 
           <button
-            onClick={() => {
+            onClick={() =>
               setMessage(
-                'The Reels screen will be built and connected to video playback next.'
+                'Reels playback and publishing will be implemented in our video stage.'
               )
-            }}
+            }
           >
             Explore Reels →
           </button>
@@ -249,13 +297,30 @@ function SocialDashboard({
 
           <div className="tavani-composer-footer">
             <div className="tavani-media-actions">
-              <button type="button" onClick={() => setMessage('Photo uploads are coming next.')}>
+              <button
+                type="button"
+                onClick={() =>
+                  setMessage('Photo upload is our next implementation stage.')
+                }
+              >
                 ▧ Photo
               </button>
-              <button type="button" onClick={() => setMessage('Video uploads are coming next.')}>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setMessage('Video upload is our next implementation stage.')
+                }
+              >
                 ▷ Video
               </button>
-              <button type="button" onClick={() => setMessage('Reels creation is coming next.')}>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setMessage('Reels creation is our next implementation stage.')
+                }
+              >
                 ◉ Reel
               </button>
             </div>
@@ -263,78 +328,99 @@ function SocialDashboard({
             <button
               className="tavani-publish-button"
               onClick={handleCreatePost}
-              disabled={!postText.trim()}
+              disabled={!postText.trim() || isPublishing}
             >
-              Create Post
+              {isPublishing ? 'Publishing...' : 'Create Post'}
             </button>
           </div>
 
-          {message && (
-            <p className="tavani-feedback">{message}</p>
-          )}
+          <div style={{ marginTop: '12px' }}>
+            <label htmlFor="post-visibility">Who can see this post?</label>
+            <select
+              id="post-visibility"
+              value={visibility}
+              onChange={(event) =>
+                setVisibility(
+                  event.target.value as 'public' | 'followers' | 'private'
+                )
+              }
+            >
+              <option value="public">Everyone</option>
+              <option value="followers">Followers</option>
+              <option value="private">Only me</option>
+            </select>
+          </div>
+
+          {message && <p className="tavani-feedback">{message}</p>}
+          {error && <p className="tavani-feedback">{error}</p>}
         </section>
 
-        {/* FEED */}
+        {/* REAL DATABASE FEED */}
         <section className="tavani-feed">
           <div className="tavani-section-heading">
             <h2>Your Feed</h2>
-            <span>Community updates</span>
+            <button type="button" onClick={() => void loadFeed()}>
+              ↻ Refresh
+            </button>
           </div>
 
-          {samplePosts.map((post) => (
-            <article className="tavani-post" key={post.id}>
-              <div className="tavani-post-header">
-                <div
-                  className="tavani-post-avatar"
-                  style={{ background: post.color }}
-                >
-                  {post.initials}
+          {isLoading && <p>Loading TAVANI posts...</p>}
+
+          {!isLoading && error && (
+            <p className="tavani-feedback">{error}</p>
+          )}
+
+          {!isLoading && !error && posts.length === 0 && (
+            <p>
+              No posts yet. Be the first to share something with TAVANI!
+            </p>
+          )}
+
+          {!isLoading &&
+            posts.map((post) => (
+              <article className="tavani-post" key={post.id}>
+                <div className="tavani-post-header">
+                  <div className="tavani-post-avatar">
+                    {post.author_id === currentUser.id
+                      ? currentUser.full_name.charAt(0).toUpperCase()
+                      : 'T'}
+                  </div>
+
+                  <div className="tavani-post-author">
+                    <strong>
+                      {post.author_id === currentUser.id
+                        ? currentUser.full_name
+                        : `TAVANI Member #${post.author_id}`}
+                    </strong>
+
+                    <span>
+                      @{post.author_id === currentUser.id
+                        ? currentUser.username
+                        : `member_${post.author_id}`}
+                      {' · '}
+                      {new Date(post.created_at).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <span className="tavani-post-category">
+                    {post.content_type}
+                  </span>
                 </div>
 
-                <div className="tavani-post-author">
-                  <strong>{post.name}</strong>
-                  <span>@{post.username} · {post.time}</span>
+                {post.caption && (
+                  <p className="tavani-post-caption">
+                    {post.caption}
+                  </p>
+                )}
+
+                {post.body && <p>{post.body}</p>}
+
+                <div className="tavani-post-actions">
+                  <span>{post.visibility}</span>
+                  <span>{post.status}</span>
                 </div>
-
-                <span className="tavani-post-category">
-                  {post.category}
-                </span>
-              </div>
-
-              <p className="tavani-post-caption">
-                {post.caption}
-              </p>
-
-              <div className="tavani-post-actions">
-                <button
-                  className={
-                    likedPosts.includes(post.id) ? 'liked' : ''
-                  }
-                  onClick={() => toggleLike(post.id)}
-                >
-                  ♥ {post.likes + (likedPosts.includes(post.id) ? 1 : 0)}
-                </button>
-
-                <button
-                  onClick={() => setMessage('Comments will be connected to the Content API next.')}
-                >
-                  ♧ {post.comments} Comments
-                </button>
-
-                <button
-                  onClick={() => setMessage('Post sharing will be connected next.')}
-                >
-                  ↗ Share
-                </button>
-
-                <button
-                  onClick={() => setMessage('Post saving will be connected next.')}
-                >
-                  ♧ Save
-                </button>
-              </div>
-            </article>
-          ))}
+              </article>
+            ))}
         </section>
       </main>
 

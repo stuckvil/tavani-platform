@@ -1,4 +1,4 @@
-const API_BASE = '/api'EEE
+const API_BASE = '/api'
 
 export interface TavaniUser {
   id: number

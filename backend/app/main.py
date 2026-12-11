@@ -28,6 +28,7 @@ from app.api.social import router as social_router
 from app.api.videos import router as videos_router
 from app.api.early_access import router as early_access_router
 from app.api.marketplace import router as marketplace_router
+from app.api.content import router as content_router
 
 
 # Create the TAVANI application
@@ -53,6 +54,7 @@ app.include_router(social_router)
 app.include_router(videos_router)
 app.include_router(early_access_router)
 app.include_router(marketplace_router)
+app.include_router(content_router)
 
 # Root endpoint
 @app.get("/")
