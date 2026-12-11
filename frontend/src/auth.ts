@@ -1,4 +1,4 @@
-const API_BASE = '/api'
+const API_BASE = '/api'EEE
 
 export interface TavaniUser {
   id: number
@@ -203,5 +203,51 @@ export function uploadMarketplaceImage(
       Authorization: `Bearer ${token}`,
     },
     body: formData,
+  })
+}
+// =====================================
+// TAVANI CONTENT ENGINE
+// =====================================
+
+export interface ContentItem {
+  id: number
+  author_id: number
+  content_type: 'post' | 'video' | 'reel' | 'story'
+  caption: string | null
+  body: string | null
+  visibility: 'public' | 'followers' | 'private'
+  status: 'draft' | 'published' | 'archived'
+  published_at: string | null
+  expires_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ContentCreateData {
+  content_type: 'post' | 'video' | 'reel' | 'story'
+  caption?: string
+  body?: string
+  visibility?: 'public' | 'followers' | 'private'
+  status?: 'draft' | 'published' | 'archived'
+}
+
+export function getContentFeed(token: string) {
+  return apiRequest<ContentItem[]>('/content/', {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+}
+
+export function createContent(
+  token: string,
+  data: ContentCreateData
+) {
+  return apiRequest<ContentItem>('/content/', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(data),
   })
 }
