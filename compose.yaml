@@ -3,6 +3,8 @@ services:
     volumes:
       - ./backend/uploads:/app/uploads
       - ./backend/app:/app/app
+      - ./migrations:/app/migrations
+      - ./alembic.ini:/app/alembic.ini
     build:
       context: ./backend
     ports:

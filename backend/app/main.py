@@ -11,8 +11,16 @@ from app.models import (
     FriendRequest,
     Video,
     EarlyAccess,
-    MarketplaceListing
+    MarketplaceListing,
+    Content,
+    MediaAsset,
+    ContentLike,
+    ContentComment,
+    ContentSave,
+    ContentShare,
+    ContentView,
 )
+
 
 # Import API routes
 from app.api.users import router as users_router
@@ -21,8 +29,6 @@ from app.api.videos import router as videos_router
 from app.api.early_access import router as early_access_router
 from app.api.marketplace import router as marketplace_router
 
-# Create database tables
-Base.metadata.create_all(bind=engine)
 
 # Create the TAVANI application
 app = FastAPI(
