@@ -1,0 +1,679 @@
+/* =================================
+   TAVANI SOCIAL DASHBOARD
+================================= */
+
+.tavani-social {
+  --tavani-blue: #2455d6;
+  --tavani-dark: #17233d;
+  --tavani-muted: #718096;
+  --tavani-border: #e7ebf2;
+
+  display: grid;
+  grid-template-columns: 245px minmax(400px, 1fr) 285px;
+  gap: 24px;
+  width: 100%;
+  min-height: calc(100vh - 80px);
+  padding: 24px;
+  background: #f5f7fb;
+  color: var(--tavani-dark);
+  text-align: left;
+}
+
+/* SIDEBAR */
+
+.tavani-sidebar {
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  min-height: calc(100vh - 128px);
+  padding: 22px 16px;
+  background: #fff;
+  border: 1px solid var(--tavani-border);
+  border-radius: 18px;
+}
+
+.tavani-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 28px;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.tavani-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #fff;
+  background: var(--tavani-blue);
+  border-radius: 12px;
+  font-size: 21px;
+}
+
+.tavani-create-button {
+  width: 100%;
+  padding: 13px;
+  color: #fff;
+  background: var(--tavani-blue);
+  border: 0;
+  border-radius: 10px;
+  font-weight: 700;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.tavani-create-button:hover,
+.tavani-publish-button:hover {
+  background: #1746a2;
+  transform: translateY(-1px);
+}
+
+.tavani-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 28px;
+}
+
+.tavani-nav-heading {
+  margin: 12px 8px 7px;
+  color: #9aa5b5;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.tavani-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 12px;
+  color: #566176;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  transition: 0.2s;
+}
+
+.tavani-nav-item:hover {
+  color: var(--tavani-blue);
+  background: #f0f4ff;
+}
+
+.tavani-nav-item.active {
+  color: var(--tavani-blue);
+  background: #edf2ff;
+}
+
+.tavani-nav-icon {
+  width: 22px;
+  font-size: 21px;
+  text-align: center;
+}
+
+.tavani-sidebar-bottom {
+  margin-top: auto;
+  padding-top: 22px;
+}
+
+.tavani-sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--tavani-border);
+}
+
+.tavani-sidebar-user strong {
+  display: block;
+  max-width: 145px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tavani-sidebar-user small {
+  display: block;
+  margin-top: 4px;
+  color: var(--tavani-muted);
+  font-size: 11px;
+}
+
+.tavani-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  color: #fff;
+  background: var(--tavani-blue);
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.tavani-logout {
+  width: 100%;
+  padding: 10px;
+  color: #d33b4b;
+  background: #fff1f2;
+  border: 0;
+  border-radius: 9px;
+  font-weight: 600;
+}
+
+/* MAIN CONTENT */
+
+.tavani-main {
+  min-width: 0;
+}
+
+.tavani-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  padding: 7px 2px;
+}
+
+.tavani-topbar h1 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.tavani-topbar p {
+  margin: 6px 0 0;
+  color: var(--tavani-muted);
+  font-size: 13px;
+}
+
+.tavani-profile-button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #fff;
+  background: var(--tavani-blue);
+  border: 0;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+/* SECTION HEADINGS */
+
+.tavani-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+
+.tavani-section-heading h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.tavani-section-heading span {
+  color: var(--tavani-muted);
+  font-size: 12px;
+}
+
+/* STORIES */
+
+.tavani-stories {
+  margin-bottom: 22px;
+  padding: 19px;
+  background: #fff;
+  border: 1px solid var(--tavani-border);
+  border-radius: 15px;
+}
+
+.tavani-story-list {
+  display: flex;
+  gap: 17px;
+  overflow-x: auto;
+  padding: 5px 2px;
+}
+
+.tavani-story {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  color: var(--tavani-dark);
+  background: transparent;
+  border: 0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tavani-story-ring {
+  display: grid;
+  place-items: center;
+  width: 59px;
+  height: 59px;
+  padding: 3px;
+  background: conic-gradient(
+    var(--story-color),
+    #f59e0b,
+    var(--story-color)
+  );
+  border-radius: 50%;
+}
+
+.tavani-story-inner {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #fff;
+  background: var(--story-color);
+  border: 3px solid #fff;
+  border-radius: 50%;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+/* REELS BANNER */
+
+.tavani-reels-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 22px;
+  padding: 23px;
+  color: #fff;
+  background: linear-gradient(120deg, #173c9d, #3269e9);
+  border-radius: 15px;
+}
+
+.tavani-reels-label {
+  color: #d9e4ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.tavani-reels-banner h2 {
+  margin: 8px 0;
+  font-size: 21px;
+}
+
+.tavani-reels-banner p {
+  margin: 0;
+  color: #e1e9ff;
+  font-size: 12px;
+}
+
+.tavani-reels-banner button {
+  flex-shrink: 0;
+  padding: 11px 15px;
+  color: var(--tavani-blue);
+  background: #fff;
+  border: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* POST COMPOSER */
+
+.tavani-composer {
+  margin-bottom: 25px;
+  padding: 19px;
+  background: #fff;
+  border: 1px solid var(--tavani-border);
+  border-radius: 15px;
+}
+
+.tavani-composer-user {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 15px;
+  font-size: 13px;
+}
+
+.tavani-composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 95px;
+  padding: 13px;
+  color: var(--tavani-dark);
+  background: #f7f9fc;
+  border: 1px solid var(--tavani-border);
+  border-radius: 10px;
+  outline: none;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+}
+
+.tavani-composer textarea:focus {
+  border-color: var(--tavani-blue);
+}
+
+.tavani-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.tavani-media-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.tavani-media-actions button {
+  padding: 8px 10px;
+  color: #53627a;
+  background: #f2f5fa;
+  border: 0;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tavani-publish-button {
+  padding: 10px 17px;
+  color: #fff;
+  background: var(--tavani-blue);
+  border: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  transition: 0.2s;
+}
+
+.tavani-publish-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.tavani-feedback {
+  margin: 13px 0 0;
+  padding: 10px;
+  color: #1746a2;
+  background: #edf2ff;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+/* FEED POSTS */
+
+.tavani-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tavani-post {
+  padding: 19px;
+  background: #fff;
+  border: 1px solid var(--tavani-border);
+  border-radius: 15px;
+}
+
+.tavani-post-header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.tavani-post-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #fff;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.tavani-post-author {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tavani-post-author strong {
+  font-size: 13px;
+}
+
+.tavani-post-author span {
+  color: var(--tavani-muted);
+  font-size: 10px;
+}
+
+.tavani-post-category {
+  padding: 6px 9px;
+  color: var(--tavani-blue);
+  background: #edf2ff;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.tavani-post-caption {
+  margin: 17px 0;
+  color: #44516a;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.tavani-post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tavani-border);
+}
+
+.tavani-post-actions button {
+  padding: 7px 10px;
+  color: #68758a;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.tavani-post-actions button:hover {
+  background: #f2f5fa;
+}
+
+.tavani-post-actions button.liked {
+  color: #e11d48;
+}
+
+/* RIGHT SIDEBAR */
+
+.tavani-rightbar {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  min-width: 0;
+}
+
+.tavani-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--tavani-border);
+  border-radius: 10px;
+  color: var(--tavani-muted);
+}
+
+.tavani-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: var(--tavani-dark);
+  font-size: 12px;
+}
+
+.tavani-right-card {
+  padding: 18px;
+  background: #fff;
+  border: 1px solid var(--tavani-border);
+  border-radius: 13px;
+}
+
+.tavani-right-card h3 {
+  margin: 0 0 11px;
+  font-size: 14px;
+}
+
+.tavani-right-card p {
+  color: var(--tavani-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.tavani-right-card button {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  color: #53627a;
+  background: #f6f8fc;
+  border: 0;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tavani-right-card button:hover {
+  color: var(--tavani-blue);
+  background: #edf2ff;
+}
+
+.tavani-footer {
+  margin-top: auto;
+  padding: 12px 4px;
+  color: #98a2b3;
+  font-size: 10px;
+  line-height: 1.8;
+  text-align: center;
+}
+
+/* RESPONSIVE TABLET */
+
+@media (max-width: 1150px) {
+  .tavani-social {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+
+  .tavani-rightbar {
+    display: none;
+  }
+}
+
+/* RESPONSIVE MOBILE */
+
+@media (max-width: 700px) {
+  .tavani-social {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: auto;
+    padding: 12px;
+  }
+
+  .tavani-sidebar {
+    position: static;
+    min-height: auto;
+    padding: 12px;
+  }
+
+  .tavani-brand {
+    margin-bottom: 12px;
+  }
+
+  .tavani-create-button {
+    margin-bottom: 10px;
+  }
+
+  .tavani-navigation {
+    flex-direction: row;
+    gap: 5px;
+    overflow-x: auto;
+    margin-top: 8px;
+    padding-bottom: 5px;
+  }
+
+  .tavani-nav-heading {
+    display: none;
+  }
+
+  .tavani-nav-item {
+    flex-shrink: 0;
+    flex-direction: column;
+    gap: 4px;
+    width: auto;
+    padding: 9px;
+    font-size: 10px;
+  }
+
+  .tavani-nav-icon {
+    font-size: 19px;
+  }
+
+  .tavani-sidebar-bottom {
+    display: none;
+  }
+
+  .tavani-topbar h1 {
+    font-size: 21px;
+  }
+
+  .tavani-stories,
+  .tavani-composer,
+  .tavani-post {
+    padding: 14px;
+  }
+
+  .tavani-reels-banner {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 18px;
+  }
+
+  .tavani-composer-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .tavani-publish-button {
+    width: 100%;
+  }
+
+  .tavani-post-category {
+    display: none;
+  }
+}

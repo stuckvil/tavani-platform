@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import Auth from './Auth'
+import SocialDashboard from './components/SocialDashboard'
 import {
   uploadProfilePicture,
   updateMyProfile,
@@ -455,45 +456,6 @@ function App() {
   }
 
   if (currentView === 'dashboard' && currentUser && authToken) {
-  const features = [
-    {
-      id: 'community' as const,
-      title: 'Community',
-      description: 'Connect with people, share posts and follow others.',
-      icon: '👥',
-    },
-    {
-      id: 'learning' as const,
-      title: 'TAVANI Learning',
-      description: 'Explore courses, lessons and educational videos.',
-      icon: '🎓',
-    },
-    {
-      id: 'marketplace' as const,
-      title: 'Marketplace',
-      description: 'Discover products and services from sellers.',
-      icon: '🛍️',
-    },
-    {
-      id: 'messages' as const,
-      title: 'Messages',
-      description: 'Connect through private conversations.',
-      icon: '💬',
-    },
-    {
-      id: 'groups' as const,
-      title: 'Groups',
-      description: 'Find and join communities around your interests.',
-      icon: '🌍',
-    },
-    {
-      id: 'profile' as const,
-      title: 'My Profile',
-      description: 'View and manage your account information.',
-      icon: '👤',
-    },
-  ]
-
   const sectionTitles = {
     community: 'Community',
     learning: 'TAVANI Learning',
@@ -513,26 +475,11 @@ function App() {
       </header>
 
       {dashboardSection === 'home' ? (
-        <main className="dashboard-content">
-          <h2>Welcome, {currentUser.full_name}!</h2>
-          <p>Connect. Share. Discover. Trade.</p>
-          <h3>Explore TAVANI</h3>
-
-          <div className="dashboard-feature-grid">
-            {features.map((feature) => (
-              <button
-                className="dashboard-feature-card"
-                key={feature.id}
-                onClick={() => setDashboardSection(feature.id)}
-              >
-                <span className="dashboard-feature-icon">{feature.icon}</span>
-                <h3>{feature.title}</h3>
-                <p>{feature.description}</p>
-                <span className="dashboard-card-link">Open section →</span>
-              </button>
-            ))}
-          </div>
-        </main>
+        <SocialDashboard
+          currentUser={currentUser}
+          onNavigate={setDashboardSection}
+          onLogout={handleLogout}
+        />
       ) : (
         <main className="dashboard-content">
           <button
