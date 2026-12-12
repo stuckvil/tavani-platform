@@ -7,7 +7,15 @@ from sqlalchemy.orm import Session
 from app.core.auth import get_current_user, get_db
 from app.models import Content, Follow, User
 from app.schemas.content import ContentCreate, ContentUpdate, ContentResponse
+from app.models.content_like import ContentLike
+from app.models.content_comment import ContentComment
 
+from app.schemas.content import (
+    CommentCreate,
+    CommentUpdate,
+    CommentResponse,
+    ContentLikeResponse,
+)
 
 router = APIRouter(
     prefix="/content",
@@ -207,3 +215,231 @@ def delete_content(
     db.commit()
 
     return {"message": "Content deleted successfully"}
+
+# ==========================================
+# CONTENT LIKES
+# ==========================================
+
+def get_visible_content(content_id: int, current_user: User, db: Session):
+    content = db.query(Content).filter(
+        Content.id == content_id
+    ).first()
+
+    if content is None or not can_view_content(content, current_user, db):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Content not found"
+        )
+
+    return content
+
+
+def get_like_response(content_id: int, current_user: User, db: Session):
+    like_count = db.query(ContentLike).filter(
+        ContentLike.content_id == content_id
+    ).count()
+
+    existing_like = db.query(ContentLike).filter(
+        ContentLike.content_id == content_id,
+        ContentLike.user_id == current_user.id
+    ).first()
+
+    return ContentLikeResponse(
+        liked=existing_like is not None,
+        like_count=like_count
+    )
+
+
+@router.get("/{content_id}/likes", response_model=ContentLikeResponse)
+def get_content_likes(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+    return get_like_response(content_id, current_user, db)
+
+
+@router.put("/{content_id}/like", response_model=ContentLikeResponse)
+def like_content(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    existing_like = db.query(ContentLike).filter(
+        ContentLike.content_id == content_id,
+        ContentLike.user_id == current_user.id
+    ).first()
+
+    if existing_like is None:
+        db.add(ContentLike(
+            content_id=content_id,
+            user_id=current_user.id
+        ))
+        db.commit()
+
+    return get_like_response(content_id, current_user, db)
+
+
+@router.delete("/{content_id}/like", response_model=ContentLikeResponse)
+def unlike_content(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    existing_like = db.query(ContentLike).filter(
+        ContentLike.content_id == content_id,
+        ContentLike.user_id == current_user.id
+    ).first()
+
+    if existing_like is not None:
+        db.delete(existing_like)
+        db.commit()
+
+    return get_like_response(content_id, current_user, db)
+
+
+# ==========================================
+# CONTENT COMMENTS AND REPLIES
+# ==========================================
+
+@router.get("/{content_id}/comments", response_model=list[CommentResponse])
+def get_content_comments(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    return (
+        db.query(ContentComment)
+        .filter(ContentComment.content_id == content_id)
+        .order_by(ContentComment.created_at.asc(), ContentComment.id.asc())
+        .all()
+    )
+
+
+@router.post(
+    "/{content_id}/comments",
+    response_model=CommentResponse,
+    status_code=status.HTTP_201_CREATED
+)
+def create_content_comment(
+    content_id: int,
+    comment_data: CommentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    if comment_data.parent_comment_id is not None:
+        parent_comment = db.query(ContentComment).filter(
+            ContentComment.id == comment_data.parent_comment_id,
+            ContentComment.content_id == content_id
+        ).first()
+
+        if parent_comment is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Parent comment not found for this post"
+            )
+
+    new_comment = ContentComment(
+        content_id=content_id,
+        user_id=current_user.id,
+        parent_comment_id=comment_data.parent_comment_id,
+        body=comment_data.body.strip()
+    )
+
+    if not new_comment.body:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Comment cannot be empty"
+        )
+
+    db.add(new_comment)
+    db.commit()
+    db.refresh(new_comment)
+
+    return new_comment
+
+
+@router.patch(
+    "/{content_id}/comments/{comment_id}",
+    response_model=CommentResponse
+)
+def update_content_comment(
+    content_id: int,
+    comment_id: int,
+    comment_data: CommentUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    comment = db.query(ContentComment).filter(
+        ContentComment.id == comment_id,
+        ContentComment.content_id == content_id
+    ).first()
+
+    if comment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Comment not found"
+        )
+
+    if comment.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only edit your own comments"
+        )
+
+    comment.body = comment_data.body.strip()
+
+    if not comment.body:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Comment cannot be empty"
+        )
+
+    db.commit()
+    db.refresh(comment)
+
+    return comment
+
+
+@router.delete("/{content_id}/comments/{comment_id}")
+def delete_content_comment(
+    content_id: int,
+    comment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    comment = db.query(ContentComment).filter(
+        ContentComment.id == comment_id,
+        ContentComment.content_id == content_id
+    ).first()
+
+    if comment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Comment not found"
+        )
+
+    if comment.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete your own comments"
+        )
+
+    db.delete(comment)
+    db.commit()
+
+    return {"message": "Comment deleted successfully"}
+

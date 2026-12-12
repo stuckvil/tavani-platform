@@ -38,3 +38,33 @@ class ContentResponse(BaseModel):
     expires_at: Optional[datetime]
     created_at: datetime
     updated_at: datetime
+
+# LIKES
+
+class ContentLikeResponse(BaseModel):
+    liked: bool
+    like_count: int
+
+
+# COMMENTS
+
+class CommentCreate(BaseModel):
+    body: str = Field(min_length=1, max_length=5000)
+    parent_comment_id: Optional[int] = None
+
+
+class CommentUpdate(BaseModel):
+    body: str = Field(min_length=1, max_length=5000)
+
+
+class CommentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    content_id: int
+    user_id: int
+    parent_comment_id: Optional[int]
+    body: str
+    created_at: datetime
+    updated_at: datetime
+
