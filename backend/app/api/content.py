@@ -1,27 +1,42 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    UploadFile,
+    File,
+    status
+)
+
 from sqlalchemy import and_, exists, or_
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user, get_db
 from app.models import Content, Follow, User
-from app.schemas.content import ContentCreate, ContentUpdate, ContentResponse
 from app.models.content_like import ContentLike
 from app.models.content_comment import ContentComment
+from app.models.media_asset import MediaAsset
+from app.models.content_save import ContentSave
+from app.models.content_share import ContentShare
+from app.models.content_view import ContentView
 
 from app.schemas.content import (
+    ContentCreate,
+    ContentUpdate,
+    ContentResponse,
     CommentCreate,
     CommentUpdate,
     CommentResponse,
     ContentLikeResponse,
 )
 
+from app.services.media_processing import process_media_upload
 router = APIRouter(
     prefix="/content",
     tags=["Content Engine"]
 )
-
 
 def can_view_content(content, current_user, db):
     # The creator can always view their own content.
@@ -442,4 +457,247 @@ def delete_content_comment(
     db.commit()
 
     return {"message": "Comment deleted successfully"}
+
+
+# ==========================================
+# TAVANI MEDIA UPLOADS
+# ==========================================
+
+@router.post("/{content_id}/media", status_code=status.HTTP_201_CREATED)
+async def upload_content_media(
+    content_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    content = get_visible_content(content_id, current_user, db)
+
+    if content.author_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only upload media to your own content."
+        )
+
+    result = await process_media_upload(file, content.content_type)
+
+    media = MediaAsset(
+        content_id=content.id,
+        media_type=result["media_type"],
+        filename=result["filename"],
+        file_path=result["file_path"],
+        mime_type=file.content_type,
+        file_size=result["file_size"],
+        duration_seconds=result["duration_seconds"],
+        width=result["width"],
+        height=result["height"]
+    )
+
+    try:
+        db.add(media)
+        db.commit()
+        db.refresh(media)
+    except Exception:
+        db.rollback()
+        from pathlib import Path
+        (Path("/app/uploads") / result["file_path"]).unlink(
+            missing_ok=True
+        )
+        raise
+
+    return {
+        "message": "Media uploaded successfully",
+        "media_id": media.id,
+        "media_type": media.media_type,
+        "url": result["url"],
+        "thumbnail_url": result["thumbnail_url"],
+        "file_size": media.file_size,
+        "duration_seconds": media.duration_seconds,
+        "width": media.width,
+        "height": media.height
+    }
+
+# ==========================================
+# TAVANI CONTENT SHARING
+# ==========================================
+
+@router.post("/{content_id}/share")
+def share_content(
+    content_id: int,
+    share_type: str = Query(default="internal"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    content = get_visible_content(content_id, current_user, db)
+
+    if share_type not in {"internal", "external"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Share type must be internal or external."
+        )
+
+    if share_type == "external" and content.visibility != "public":
+        raise HTTPException(
+            status_code=403,
+            detail="Only public content can be shared externally."
+        )
+
+    share = ContentShare(
+        content_id=content.id,
+        user_id=current_user.id,
+        share_type=share_type
+    )
+
+    db.add(share)
+    db.commit()
+    db.refresh(share)
+
+    return {
+        "message": "Content shared successfully",
+        "share_id": share.id,
+        "share_type": share_type,
+        "share_url": f"/content/{content.id}"
+    }
+
+
+@router.get("/{content_id}/shares")
+def get_content_shares(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    count = db.query(ContentShare).filter(
+        ContentShare.content_id == content_id
+    ).count()
+
+    return {"content_id": content_id, "share_count": count}
+
+
+# ==========================================
+# TAVANI SAVED CONTENT
+# ==========================================
+
+@router.post("/{content_id}/save")
+def save_content(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    existing = db.query(ContentSave).filter(
+        ContentSave.content_id == content_id,
+        ContentSave.user_id == current_user.id
+    ).first()
+
+    if existing is None:
+        db.add(ContentSave(
+            content_id=content_id,
+            user_id=current_user.id
+        ))
+        db.commit()
+
+    return {"saved": True}
+
+
+@router.delete("/{content_id}/save")
+def unsave_content(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    existing = db.query(ContentSave).filter(
+        ContentSave.content_id == content_id,
+        ContentSave.user_id == current_user.id
+    ).first()
+
+    if existing:
+        db.delete(existing)
+        db.commit()
+
+    return {"saved": False}
+
+
+@router.get("/saved/items")
+def get_saved_content(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    saved_items = (
+        db.query(Content)
+        .join(ContentSave, ContentSave.content_id == Content.id)
+        .filter(
+            ContentSave.user_id == current_user.id,
+            Content.status == "published",
+            or_(
+                Content.expires_at.is_(None),
+                Content.expires_at > datetime.now(timezone.utc)
+            )
+        )
+        .order_by(ContentSave.created_at.desc())
+        .all()
+    )
+
+    return [
+        item for item in saved_items
+        if can_view_content(item, current_user, db)
+    ]
+
+
+# ==========================================
+# TAVANI CONTENT VIEWS AND ANALYTICS
+# ==========================================
+
+@router.post("/{content_id}/view")
+def record_content_view(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    get_visible_content(content_id, current_user, db)
+
+    db.add(ContentView(
+        content_id=content_id,
+        user_id=current_user.id
+    ))
+    db.commit()
+
+    return {"message": "View recorded successfully"}
+
+
+@router.get("/{content_id}/stats")
+def get_content_stats(
+    content_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    content = get_visible_content(content_id, current_user, db)
+
+    if content.author_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Only the content owner can view statistics."
+        )
+
+    return {
+        "content_id": content_id,
+        "likes": db.query(ContentLike).filter(
+            ContentLike.content_id == content_id
+        ).count(),
+        "comments": db.query(ContentComment).filter(
+            ContentComment.content_id == content_id
+        ).count(),
+        "shares": db.query(ContentShare).filter(
+            ContentShare.content_id == content_id
+        ).count(),
+        "views": db.query(ContentView).filter(
+            ContentView.content_id == content_id
+        ).count(),
+        "saves": db.query(ContentSave).filter(
+            ContentSave.content_id == content_id
+        ).count()
+    }
 

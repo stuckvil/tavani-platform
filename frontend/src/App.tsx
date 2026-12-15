@@ -5,7 +5,9 @@ import Auth from './Auth'
 import SocialDashboard from './components/SocialDashboard'
 import {
   uploadProfilePicture,
+  uploadCoverPhoto,
   updateMyProfile,
+  getMyProfile,
   getPublicProfile,
   getMemberDirectory,
   getMarketplaceListings,
@@ -41,6 +43,8 @@ function App() {
   const [authToken, setAuthToken] = useState<string | null>(null)
   const [isUploadingPicture, setIsUploadingPicture] = useState(false)
   const [pictureMessage, setPictureMessage] = useState('')
+  const [isUploadingCover, setIsUploadingCover] = useState(false)
+  const [coverMessage, setCoverMessage] = useState('')
   const [isEditingProfile, setIsEditingProfile] = useState(false)
   const [editFullName, setEditFullName] = useState('')
   const [editUsername, setEditUsername] = useState('')
@@ -83,10 +87,11 @@ function App() {
   const lineIndexRef = useRef(0)
   const pianoRef = useRef<HTMLAudioElement | null>(null)
   function handleLogin(user: TavaniUser, token: string) {
-    setCurrentUser(user)
-    setAuthToken(token)
-    setCurrentView('dashboard')
-  }
+  localStorage.setItem('tavani_token', token)
+  setCurrentUser(user)
+  setAuthToken(token)
+  setCurrentView('dashboard')
+}
 
   function handleLogout() {
     localStorage.removeItem('tavani_token')
@@ -139,6 +144,50 @@ function App() {
       event.target.value = ''
     }
   }
+    async function handleCoverPhotoChange(
+  event: React.ChangeEvent<HTMLInputElement>
+) {
+  const file = event.target.files?.[0]
+
+  if (!file || !authToken) return
+
+  setCoverMessage('')
+
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+
+  if (!allowedTypes.includes(file.type)) {
+    setCoverMessage('Please select a JPG, PNG, or WebP image.')
+    return
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    setCoverMessage('The image must be 5 MB or smaller.')
+    return
+  }
+
+  setIsUploadingCover(true)
+
+  try {
+    const result = await uploadCoverPhoto(authToken, file)
+
+    setCurrentUser((previousUser) =>
+      previousUser
+        ? { ...previousUser, cover_photo: result.cover_photo }
+        : previousUser
+    )
+
+    setCoverMessage('Cover photo uploaded successfully!')
+  } catch (error) {
+    setCoverMessage(
+      error instanceof Error
+        ? error.message
+        : 'Could not upload the cover photo.'
+    )
+  } finally {
+    setIsUploadingCover(false)
+    event.target.value = ''
+  }
+}
   async function handleProfileSave(
     event: React.FormEvent<HTMLFormElement>
   ) {
@@ -324,6 +373,26 @@ function App() {
       window.speechSynthesis?.cancel()
     }
   }, [])
+  useEffect(() => {
+    async function restoreSession() {
+    const savedToken = localStorage.getItem('tavani_token')
+
+    if (!savedToken) return
+
+    try {
+      const user = await getMyProfile(savedToken)
+
+      setCurrentUser(user)
+      setAuthToken(savedToken)
+      setCurrentView('dashboard')
+    } catch (error) {
+      console.error('Session restoration failed:', error)
+      localStorage.removeItem('tavani_token')
+    }
+  }
+
+  restoreSession()
+ }, [])
 
   function playWelcome() {
     if (!('speechSynthesis' in window)) {
@@ -606,20 +675,50 @@ function App() {
   <div className="dashboard-section-panel">
     <h3>Your Profile</h3>
 
+<div className="tavani-profile-header">
+  <div
+    className="tavani-cover-photo"
+    style={{
+      backgroundImage: currentUser.cover_photo
+        ? `url(http://localhost:8001${currentUser.cover_photo})`
+        : 'none',
+    }}
+  >
+    <label htmlFor="cover-photo-upload" className="cover-edit-button">
+      {isUploadingCover ? 'Uploading...' : 'Edit Cover Photo'}
+    </label>
+  </div>
+
+  <div className="tavani-profile-info">
     {currentUser.profile_picture ? (
       <img
         src={`http://localhost:8001${currentUser.profile_picture}`}
         alt="Your TAVANI profile"
-        width="120"
-        height="120"
-        style={{ borderRadius: '50%', objectFit: 'cover' }}
+        className="tavani-profile-avatar"
       />
     ) : (
-      <p>No profile picture uploaded yet.</p>
+      <div className="tavani-profile-avatar avatar-placeholder">
+        {currentUser.full_name.charAt(0).toUpperCase()}
+      </div>
     )}
 
-    <p><strong>Name:</strong> {currentUser.full_name}</p>
-    <p><strong>Username:</strong> {currentUser.username}</p>
+    <div>
+      <h2>{currentUser.full_name}</h2>
+      <p>@{currentUser.username}</p>
+    </div>
+  </div>
+</div>
+
+<input
+  id="cover-photo-upload"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  onChange={handleCoverPhotoChange}
+  disabled={isUploadingCover}
+  hidden
+/>
+
+{coverMessage && <p>{coverMessage}</p>}
 
     <button
       type="button"
@@ -672,6 +771,47 @@ function App() {
     {profileEditMessage && <p>{profileEditMessage}</p>}
 
     <hr />
+<div
+  style={{
+    width: '100%',
+    height: '220px',
+    backgroundColor: '#dbeafe',
+    backgroundImage: currentUser.cover_photo
+      ? `url(http://localhost:8001${currentUser.cover_photo})`
+      : 'none',
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    borderRadius: '12px',
+    position: 'relative',
+    marginBottom: '20px',
+  }}
+>
+  <label
+    htmlFor="cover-photo-upload"
+    style={{
+      position: 'absolute',
+      right: '15px',
+      bottom: '15px',
+      background: 'white',
+      padding: '10px 15px',
+      borderRadius: '8px',
+      cursor: 'pointer',
+    }}
+  >
+     {isUploadingCover ? 'Uploading...' : 'Edit Cover Photo'}
+    </label>
+  </div>
+
+ <input
+  id="cover-photo-upload"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  onChange={handleCoverPhotoChange}
+  disabled={isUploadingCover}
+  style={{ display: 'none' }}
+ />
+
+ {coverMessage && <p>{coverMessage}</p>}
 
     <h3>Profile Picture</h3>
 

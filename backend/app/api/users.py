@@ -107,7 +107,8 @@ def get_my_profile(
         "username": current_user.username,
         "email": current_user.email,
         "profile_picture": current_user.profile_picture,
-        "created_at": current_user.created_at
+        "created_at": current_user.created_at,
+        "cover_photo": current_user.cover_photo,
     }
 
 
@@ -228,7 +229,74 @@ def upload_profile_picture(
 
     return {
         "message": "Profile picture uploaded successfully",
-        "profile_picture": current_user.profile_picture
+        "profile_picture": current_user.profile_picture,
+        "cover_photo": current_user.cover_photo,
+    }
+# Upload a cover photo for the currently logged-in user
+@router.post("/me/cover-photo")
+def upload_cover_photo(
+    image: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    allowed_types = {
+        "image/jpeg": (".jpg", b"\xff\xd8\xff"),
+        "image/png": (".png", b"\x89PNG\r\n\x1a\n"),
+        "image/webp": (".webp", None)
+    }
+
+    if image.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=400,
+            detail="Upload a JPG, PNG, or WebP image"
+        )
+
+    image_data = image.file.read(5 * 1024 * 1024 + 1)
+
+    if len(image_data) > 5 * 1024 * 1024:
+        raise HTTPException(
+            status_code=400,
+            detail="Image must be 5 MB or smaller"
+        )
+
+    if not image_data:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded image is empty"
+        )
+
+    extension, signature = allowed_types[image.content_type]
+
+    if image.content_type == "image/webp":
+        valid_image = (
+            len(image_data) >= 12
+            and image_data[:4] == b"RIFF"
+            and image_data[8:12] == b"WEBP"
+        )
+    else:
+        valid_image = image_data.startswith(signature)
+
+    if not valid_image:
+        raise HTTPException(
+            status_code=400,
+            detail="The file does not match its image type"
+        )
+
+    upload_folder = Path("/app/uploads/cover_photos")
+    upload_folder.mkdir(parents=True, exist_ok=True)
+
+    filename = f"{uuid4().hex}{extension}"
+    file_path = upload_folder / filename
+    file_path.write_bytes(image_data)
+
+    current_user.cover_photo = f"/uploads/cover_photos/{filename}"
+
+    db.commit()
+    db.refresh(current_user)
+
+    return {
+        "message": "Cover photo uploaded successfully",
+        "cover_photo": current_user.cover_photo
     }
 # Get a directory of TAVANI members
 @router.get("/directory")

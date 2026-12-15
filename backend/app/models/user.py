@@ -19,4 +19,6 @@ class User(Base):
 
     profile_picture = Column(String(500), nullable=True)
 
+    cover_photo = Column(String(500), nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())

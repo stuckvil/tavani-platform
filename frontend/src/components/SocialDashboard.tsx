@@ -1,6 +1,28 @@
-import { useEffect, useState, type CSSProperties } from 'react'
-import type { TavaniUser, ContentItem } from '../auth'
-import { getContentFeed, createContent } from '../auth'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import type {
+  TavaniUser,
+  ContentItem,
+  ContentComment,
+  ContentLikeResponse,
+  ContentStats,
+} from '../auth'
+
+import {
+  getContentFeed,
+  createContent,
+  getContentLikes,
+  likeContent,
+  unlikeContent,
+  getContentComments,
+  createContentComment,
+  deleteContentComment,
+  uploadContentMedia,
+  shareContent,
+  saveContent,
+  unsaveContent,
+  recordContentView,
+  getContentStats,
+} from '../auth'
 import './SocialDashboard.css'
 
 type DashboardSection =
@@ -45,6 +67,16 @@ function SocialDashboard({
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isPublishing, setIsPublishing] = useState(false)
+  // TAVANI SOCIAL FEATURE STATE
+  const [likes, setLikes] = useState<Record<number, ContentLikeResponse>>({})
+  const [comments, setComments] = useState<Record<number, ContentComment[]>>({})
+  const [commentInputs, setCommentInputs] = useState<Record<number, string>>({})
+  const [expandedComments, setExpandedComments] = useState<Record<number, boolean>>({})
+  const [savedPosts, setSavedPosts] = useState<Record<number, boolean>>({})
+  const [postStats, setPostStats] = useState<Record<number, ContentStats>>({})
+  const [selectedMedia, setSelectedMedia] = useState<File | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
+  const [activeContentType, setActiveContentType] = useState<'post' | 'reel' | 'video'>('post')
 
   const navigation = [
     { id: 'home' as const, icon: '⌂', label: 'Home' },
@@ -108,6 +140,23 @@ function SocialDashboard({
     cancelled = true
   }
 }, [authToken])
+  // LOAD LIKES
+  const loadLikes = useCallback(async (contentId: number) => {
+    try {
+      const result = await getContentLikes(authToken, contentId)
+      setLikes(previous => ({ ...previous, [contentId]: result }))
+    } catch (err) {
+      console.error('Unable to load likes:', err)
+    }
+  }, [authToken])
+
+  useEffect(() => {
+    posts.forEach(post => {
+      if (!likes[post.id]) {
+        void loadLikes(post.id)
+      }
+    })
+  }, [posts, likes, loadLikes])
 
   function navigate(section: DashboardSection) {
     setActiveNavigation(section)
@@ -143,6 +192,167 @@ function SocialDashboard({
       )
     } finally {
       setIsPublishing(false)
+    }
+  }
+  // LIKE OR UNLIKE
+  async function handleLike(contentId: number) {
+    try {
+      const current = likes[contentId]
+      const result = current?.liked
+        ? await unlikeContent(authToken, contentId)
+        : await likeContent(authToken, contentId)
+
+      setLikes(previous => ({ ...previous, [contentId]: result }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update like.')
+    }
+  }
+
+  // LOAD COMMENTS
+  async function loadComments(contentId: number) {
+    try {
+      const result = await getContentComments(authToken, contentId)
+      setComments(previous => ({ ...previous, [contentId]: result }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load comments.')
+    }
+  }
+
+  // CREATE COMMENT OR REPLY
+  async function handleComment(contentId: number, parentCommentId?: number) {
+    const body = commentInputs[contentId]?.trim()
+    if (!body) return
+
+    try {
+      const newComment = await createContentComment(
+        authToken,
+        contentId,
+        body,
+        parentCommentId
+      )
+
+      setComments(previous => ({
+        ...previous,
+        [contentId]: [...(previous[contentId] || []), newComment],
+      }))
+
+      setCommentInputs(previous => ({ ...previous, [contentId]: '' }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to add comment.')
+    }
+  }
+
+  // DELETE OWN COMMENT
+  async function handleDeleteComment(contentId: number, commentId: number) {
+    try {
+      await deleteContentComment(authToken, contentId, commentId)
+      setComments(previous => ({
+        ...previous,
+        [contentId]: (previous[contentId] || []).filter(
+          comment => comment.id !== commentId
+        ),
+      }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete comment.')
+    }
+  }
+
+  // SAVE OR UNSAVE POST
+  async function handleSave(contentId: number) {
+    try {
+      const result = savedPosts[contentId]
+        ? await unsaveContent(authToken, contentId)
+        : await saveContent(authToken, contentId)
+
+      setSavedPosts(previous => ({
+        ...previous,
+        [contentId]: result.saved,
+      }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save post.')
+    }
+  }
+
+  // SHARE POST
+  async function handleShare(contentId: number) {
+    try {
+      const result = await shareContent(authToken, contentId, 'internal')
+      setMessage(result.message)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to share post.')
+    }
+  }
+
+  // LOAD OWNER ANALYTICS
+  async function handleLoadStats(contentId: number) {
+    try {
+      const result = await getContentStats(authToken, contentId)
+      setPostStats(previous => ({ ...previous, [contentId]: result }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load statistics.')
+    }
+  }
+
+  // RECORD A CONTENT VIEW
+  async function handleRecordView(contentId: number) {
+    try {
+      await recordContentView(authToken, contentId)
+    } catch (err) {
+      console.error('Unable to record content view:', err)
+    }
+
+    }
+
+  // SELECT MEDIA TYPE
+  function chooseMediaType(type: 'post' | 'video' | 'reel') {
+    setActiveContentType(type)
+    setSelectedMedia(null)
+
+    setMessage(
+      type === 'post'
+        ? 'Choose a photo for your post.'
+        : type === 'video'
+          ? 'Choose a video to publish.'
+          : 'Choose a short video for your Reel.'
+    )
+  }
+
+  // UPLOAD SELECTED MEDIA
+  async function handleMediaUpload() {
+    if (!selectedMedia || isUploading) return
+
+    setIsUploading(true)
+    setError('')
+    setMessage('Uploading your media...')
+
+    try {
+      const content = await createContent(authToken, {
+        content_type: activeContentType,
+        caption: postText.trim() || undefined,
+        visibility,
+        status: 'published',
+      })
+
+      const uploaded = await uploadContentMedia(
+        authToken,
+        content.id,
+        selectedMedia
+      )
+
+      setSelectedMedia(null)
+      setPostText('')
+      setActiveContentType('post')
+
+      setMessage(uploaded.message || 'Media uploaded successfully.')
+      await loadFeed()
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to upload media.'
+      )
+    } finally {
+      setIsUploading(false)
     }
   }
 
@@ -294,44 +504,97 @@ function SocialDashboard({
             value={postText}
             onChange={(event) => setPostText(event.target.value)}
           />
+           <input
+  id="tavani-photo-input"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  hidden
+  onChange={event => {
+    setActiveContentType('post')
+    setSelectedMedia(event.target.files?.[0] ?? null)
+    event.target.value = ''
+  }}
+/>
+
+<input
+  id="tavani-video-input"
+      type="file"
+      accept="video/mp4,video/webm,video/quicktime"
+      hidden
+      onChange={event => {
+        setActiveContentType('video')
+        setSelectedMedia(event.target.files?.[0] ?? null)
+        event.target.value = ''
+     }}
+   />
+
+  <input
+    id="tavani-reel-input"
+    type="file"
+    accept="video/mp4,video/webm,video/quicktime"
+    hidden
+    onChange={event => {
+      setActiveContentType('reel')
+      setSelectedMedia(event.target.files?.[0] ?? null)
+      event.target.value = ''
+    }}
+  />
 
           <div className="tavani-composer-footer">
             <div className="tavani-media-actions">
               <button
                 type="button"
-                onClick={() =>
-                  setMessage('Photo upload is our next implementation stage.')
-                }
+                onClick={() => {
+                  chooseMediaType('post')
+                  document.getElementById('tavani-photo-input')?.click()
+                }}
               >
                 ▧ Photo
               </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  setMessage('Video upload is our next implementation stage.')
-                }
-              >
+             <button
+               type="button"
+               onClick={() => {
+                 chooseMediaType('video')
+                 document.getElementById('tavani-video-input')?.click()
+               }}
+             >
                 ▷ Video
               </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  setMessage('Reels creation is our next implementation stage.')
-                }
-              >
-                ◉ Reel
-              </button>
-            </div>
-
             <button
-              className="tavani-publish-button"
-              onClick={handleCreatePost}
-              disabled={!postText.trim() || isPublishing}
+              type="button"
+              onClick={() => {
+                chooseMediaType('reel')
+                document.getElementById('tavani-reel-input')?.click()
+              }}
             >
-              {isPublishing ? 'Publishing...' : 'Create Post'}
+              ◉ Reel
             </button>
+          </div>
+          <button
+            className="tavani-publish-button"
+            onClick={() => {
+              if (selectedMedia) {
+                void handleMediaUpload()
+              } else {
+                void handleCreatePost()
+              }
+            }}
+          disabled={
+            isPublishing ||
+            isUploading ||
+            (!selectedMedia && !postText.trim())
+          }
+        >
+          {isUploading
+            ? 'Uploading...'
+            : isPublishing
+              ? 'Publishing...'
+              : selectedMedia
+                ? 'Publish Media'
+                : 'Create Post'}
+        </button>
           </div>
 
           <div style={{ marginTop: '12px' }}>
@@ -379,6 +642,7 @@ function SocialDashboard({
           {!isLoading &&
             posts.map((post) => (
               <article className="tavani-post" key={post.id}>
+              {!likes[post.id] && void loadLikes(post.id)}
                 <div className="tavani-post-header">
                   <div className="tavani-post-avatar">
                     {post.author_id === currentUser.id
@@ -415,10 +679,109 @@ function SocialDashboard({
 
                 {post.body && <p>{post.body}</p>}
 
-                <div className="tavani-post-actions">
-                  <span>{post.visibility}</span>
-                  <span>{post.status}</span>
-                </div>
+
+<div className="tavani-post-actions">
+  <button
+    type="button"
+    onClick={() => void handleLike(post.id)}
+  >
+    {likes[post.id]?.liked ? '♥ Liked' : '♡ Like'}
+    ({likes[post.id]?.like_count ?? 0})
+  </button>
+
+  <button
+    type="button"
+    onClick={() => {
+      const isExpanded = !expandedComments[post.id]
+      setExpandedComments(previous => ({
+        ...previous,
+        [post.id]: isExpanded,
+      }))
+      if (isExpanded) {
+        void loadComments(post.id)
+        void handleRecordView(post.id)
+      }
+    }}
+  >
+    💬 Comments
+  </button>
+
+  <button
+    type="button"
+    onClick={() => void handleSave(post.id)}
+  >
+    {savedPosts[post.id] ? '★ Saved' : '☆ Save'}
+  </button>
+
+  <button
+    type="button"
+    onClick={() => void handleShare(post.id)}
+  >
+    ↗ Share
+  </button>
+
+  {post.author_id === currentUser.id && (
+    <button
+      type="button"
+      onClick={() => void handleLoadStats(post.id)}
+    >
+      📊 Analytics
+    </button>
+  )}
+</div>
+
+{expandedComments[post.id] && (
+  <div className="tavani-comments">
+    <h4>Comments</h4>
+
+    {(comments[post.id] ?? []).map(comment => (
+      <div key={comment.id} className="tavani-comment">
+        <p>{comment.body}</p>
+        <small>Member #{comment.user_id}</small>
+
+        {comment.user_id === currentUser.id && (
+          <button
+            type="button"
+            onClick={() =>
+              void handleDeleteComment(post.id, comment.id)
+            }
+          >
+            Delete
+          </button>
+        )}
+      </div>
+    ))}
+
+    <div className="tavani-comment-form">
+      <input
+        type="text"
+        placeholder="Write a comment..."
+        value={commentInputs[post.id] ?? ''}
+        onChange={event =>
+          setCommentInputs(previous => ({
+            ...previous,
+            [post.id]: event.target.value,
+          }))
+        }
+      />
+
+      <button
+        type="button"
+        onClick={() => void handleComment(post.id)}
+      >
+        Comment
+      </button>
+    </div>
+  </div>
+)}
+
+{postStats[post.id] && (
+  <div className="tavani-post-stats">
+    <h4>Post Analytics</h4>
+    <pre>{JSON.stringify(postStats[post.id], null, 2)}</pre>
+  </div>
+)}
+
               </article>
             ))}
         </section>
