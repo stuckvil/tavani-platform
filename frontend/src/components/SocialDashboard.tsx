@@ -16,6 +16,7 @@ import {
   getContentComments,
   createContentComment,
   deleteContentComment,
+  updateContentComment,
   uploadContentMedia,
   shareContent,
   saveContent,
@@ -71,6 +72,9 @@ function SocialDashboard({
   const [likes, setLikes] = useState<Record<number, ContentLikeResponse>>({})
   const [comments, setComments] = useState<Record<number, ContentComment[]>>({})
   const [commentInputs, setCommentInputs] = useState<Record<number, string>>({})
+  const [replyingTo, setReplyingTo] = useState<Record<number, number | null>>({})
+  const [editingCommentId, setEditingCommentId] = useState<number | null>(null)
+  const [editingCommentBody, setEditingCommentBody] = useState('')
   const [expandedComments, setExpandedComments] = useState<Record<number, boolean>>({})
   const [savedPosts, setSavedPosts] = useState<Record<number, boolean>>({})
   const [postStats, setPostStats] = useState<Record<number, ContentStats>>({})
@@ -239,6 +243,36 @@ function SocialDashboard({
       setCommentInputs(previous => ({ ...previous, [contentId]: '' }))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add comment.')
+    }
+  }
+
+  // UPDATE OWN COMMENT
+  async function handleUpdateComment(
+    contentId: number,
+    commentId: number
+  ) {
+    const body = editingCommentBody.trim()
+    if (!body) return
+
+    try {
+      const updatedComment = await updateContentComment(
+        authToken,
+        contentId,
+        commentId,
+        body
+      )
+
+      setComments(previous => ({
+        ...previous,
+        [contentId]: (previous[contentId] || []).map(comment =>
+          comment.id === commentId ? updatedComment : comment
+        ),
+      }))
+
+      setEditingCommentId(null)
+      setEditingCommentBody('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update comment.')
     }
   }
 
@@ -734,28 +768,142 @@ function SocialDashboard({
   <div className="tavani-comments">
     <h4>Comments</h4>
 
-    {(comments[post.id] ?? []).map(comment => (
-      <div key={comment.id} className="tavani-comment">
-        <p>{comment.body}</p>
-        <small>Member #{comment.user_id}</small>
+    {(comments[post.id] ?? [])
+      .filter(comment => comment.parent_comment_id === null)
+      .map(comment => (
+        <div key={comment.id} className="tavani-comment">
+          {editingCommentId === comment.id ? (
+            <div className="tavani-comment-form">
+              <input
+                type="text"
+                value={editingCommentBody}
+                onChange={event => setEditingCommentBody(event.target.value)}
+                aria-label="Edit comment"
+              />
+              <button
+                type="button"
+                onClick={() => void handleUpdateComment(post.id, comment.id)}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCommentId(null)
+                  setEditingCommentBody('')
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <p>{comment.body}</p>
+          )}
 
-        {comment.user_id === currentUser.id && (
+          <small>Member #{comment.user_id}</small>
+
           <button
             type="button"
             onClick={() =>
-              void handleDeleteComment(post.id, comment.id)
+              setReplyingTo(previous => ({
+                ...previous,
+                [post.id]: comment.id,
+              }))
             }
           >
-            Delete
+            Reply
           </button>
-        )}
-      </div>
-    ))}
+
+          {comment.user_id === currentUser.id && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCommentId(comment.id)
+                  setEditingCommentBody(comment.body)
+                }}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Delete this comment and its replies?')) {
+                    void handleDeleteComment(post.id, comment.id)
+                  }
+                }}
+              >
+                Delete
+              </button>
+            </>
+          )}
+
+          {(comments[post.id] ?? [])
+            .filter(reply => reply.parent_comment_id === comment.id)
+            .map(reply => (
+              <div key={reply.id} className="tavani-comment tavani-comment-reply">
+                {editingCommentId === reply.id ? (
+                  <div className="tavani-comment-form">
+                    <input
+                      type="text"
+                      value={editingCommentBody}
+                      onChange={event => setEditingCommentBody(event.target.value)}
+                      aria-label="Edit reply"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleUpdateComment(post.id, reply.id)}
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCommentId(null)
+                        setEditingCommentBody('')
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <p>{reply.body}</p>
+                )}
+
+                <small>Member #{reply.user_id}</small>
+
+                {reply.user_id === currentUser.id && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCommentId(reply.id)
+                        setEditingCommentBody(reply.body)
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteComment(post.id, reply.id)}
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+        </div>
+      ))}
 
     <div className="tavani-comment-form">
       <input
         type="text"
-        placeholder="Write a comment..."
+        placeholder={
+          replyingTo[post.id]
+            ? 'Write a reply...'
+            : 'Write a comment...'
+        }
         value={commentInputs[post.id] ?? ''}
         onChange={event =>
           setCommentInputs(previous => ({
@@ -767,10 +915,26 @@ function SocialDashboard({
 
       <button
         type="button"
-        onClick={() => void handleComment(post.id)}
+        onClick={() =>
+          void handleComment(post.id, replyingTo[post.id] ?? undefined)
+        }
       >
-        Comment
+        {replyingTo[post.id] ? 'Reply' : 'Comment'}
       </button>
+
+      {replyingTo[post.id] && (
+        <button
+          type="button"
+          onClick={() =>
+            setReplyingTo(previous => ({
+              ...previous,
+              [post.id]: null,
+            }))
+          }
+        >
+          Cancel Reply
+        </button>
+      )}
     </div>
   </div>
 )}
